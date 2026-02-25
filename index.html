@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Messenger Auth</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        body {
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #121417;
+            background-image: radial-gradient(circle, #1e2126 1px, transparent 1px);
+            background-size: 30px 30px;
+            font-family: sans-serif;
+            color: white;
+        }
+
+        .container { width: 320px; text-align: center; }
+
+        /* Поля ввода как на фото */
+        input {
+            width: 100%;
+            padding: 15px;
+            margin-bottom: 12px;
+            background: transparent;
+            border: 1px solid #3d3d3d;
+            border-radius: 5px;
+            color: white;
+            box-sizing: border-box;
+            outline: none;
+            font-size: 14px;
+            transition: 0.3s;
+        }
+
+        input::placeholder { color: #888; text-transform: uppercase; }
+        input:focus { border-color: #5a2d82; }
+
+        /* Кнопки */
+        .btn {
+            width: 100%;
+            padding: 14px;
+            margin-top: 10px;
+            border-radius: 5px;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 16px;
+            transition: 0.4s;
+            color: white;
+        }
+
+        .btn-login { background-color: #5a2d82; }
+
+        /* Кнопка Register изначально серая */
+        .btn-register {
+            background-color: #444;
+            border: 1px solid #666;
+        }
+
+        /* Класс для смены цвета на фиолетовый */
+        .btn-register.active-purple {
+            background-color: #5a2d82 !important;
+            border: none;
+        }
+
+        .error-hint {
+            color: #ff4d4d;
+            font-size: 12px;
+            margin-bottom: 10px;
+            min-height: 15px;
+        }
+
+        #chat-room { display: none; }
+        #msg-box { height: 200px; border: 1px solid #333; overflow-y: auto; margin-bottom: 10px; padding: 10px; text-align: left; }
+    </style>
+</head>
+<body>
+
+    <div id="auth-ui" class="container">
+        <div id="status" class="error-hint"></div>
+        
+        <input type="text" id="userInp" placeholder="USERNAME">
+        <input type="password" id="passInp" placeholder="PASSWORD">
+        
+        <button class="btn btn-login" onclick="login()">Login</button>
+        <button class="btn btn-register" id="regBtn" onclick="register()">Register</button>
+    </div>
+
+    <div id="chat-room" class="container">
+        <h3 id="welcome">Чат</h3>
+        <div id="msg-box"></div>
+        <input type="text" id="m" placeholder="Сообщение...">
+        <button class="btn btn-login" onclick="send()">Отправить</button>
+    </div>
+
+    <script>
+        const socket = io();
+        const regBtn = document.getElementById('regBtn');
+        const status = document.getElementById('status');
+
+        function register() {
+            const user = document.getElementById('userInp').value.trim();
+            const pass = document.getElementById('passInp').value;
+
+            // 1. Проверка ника
+            if (user.length < 4) {
+                status.textContent = "Ник должен быть от 4 символов!";
+                return;
+            }
+
+            // 2. Проверка "Нормального" пароля (Мин 8 симв, заглавная, цифра, спецсимвол)
+            const passRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/;
+            
+            if (!passRegex.test(pass)) {
+                status.textContent = "Слабый пароль! Нужна заглавная, цифра и символ (!@#$)";
+                return;
+            }
+
+            // Отправка на сервер
+            socket.emit('register user', { username: user, password: pass });
+        }
+
+        function login() {
+            const user = document.getElementById('userInp').value;
+            const pass = document.getElementById('passInp').value;
+            socket.emit('login user', { username: user, password: pass });
+        }
+
+        // Ответы сервера
+        socket.on('reg error', (msg) => { status.textContent = msg; });
+
+        socket.on('reg success', (msg) => {
+            status.style.color = "#00ff00";
+            status.textContent = msg;
+            regBtn.classList.add('active-purple'); // Становится фиолетовой
+        });
+
+        socket.on('login success', (data) => {
+            window.currentUser = data.username;
+            document.getElementById('auth-ui').style.display = 'none';
+            document.getElementById('chat-room').style.display = 'block';
+            document.getElementById('welcome').textContent = "Привет, " + data.username;
+        });
+
+        socket.on('login error', (msg) => { status.textContent = msg; });
+
+        // Логика сообщений
+        function send() {
+            const m = document.getElementById('m');
+            if(m.value) {
+                socket.emit('chat message', { user: window.currentUser, text: m.value });
+                m.value = '';
+            }
+        }
+
+        socket.on('chat message', (data) => {
+            const div = document.createElement('div');
+            div.innerHTML = `<b>${data.user}:</b> ${data.text}`;
+            document.getElementById('msg-box').appendChild(div);
+        });
+    </script>
+</body>
+</html>
